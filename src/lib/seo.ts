@@ -164,8 +164,9 @@ export function buildPageSeo(input: {
         normalizedPageTitle === normalizedSiteName
             ? normalizedPageTitle
             : input.ctx.seo.titleTemplate
-                  .replace("{page}", input.page.data.pageTitle)
-                  .replace("{site}", siteName)
+                  .replace(/\{page\}|\{site\}/g, (token) =>
+                      token === "{page}" ? input.page.data.pageTitle : siteName,
+                  )
                   .replace(/\s+/g, " ")
                   .trim()
     const description =
