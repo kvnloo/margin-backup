@@ -15,6 +15,15 @@ import {
  * Read-only text tools only: the filesystem is rebuilt for every call, so a
  * write could never persist, but nothing outside reading belongs in a tool
  * that advertises `readOnlyHint`. No network, no interpreters.
+ *
+ * `awk` and `sed` are deliberately excluded. just-bash runs in this process and
+ * caps their loops per unit — awk per loop, sed per input line — not per call,
+ * so a visitor program can multiply the cap (nested awk loops, or a sed branch
+ * loop over many lines) into tens of seconds of synchronous work. That work
+ * never yields to the timer that enforces `maxExecutionTimeMs`, so it blocks the
+ * event loop for every other reader until it finishes. The remaining commands
+ * are bounded by just-bash's aggregate work/match limits, which are checked
+ * cheaply and cannot be multiplied the same way.
  */
 export const DOCS_FS_COMMANDS = [
     "ls",
@@ -29,8 +38,6 @@ export const DOCS_FS_COMMANDS = [
     "egrep",
     "fgrep",
     "rg",
-    "sed",
-    "awk",
     "sort",
     "uniq",
     "cut",
