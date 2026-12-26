@@ -33,6 +33,9 @@ export function DocsFooter(props: {
     logo?: ReactNode
     logoHref?: string
     themeSwitchEnabled?: boolean
+    /** "Built with Margin" link target (with ?ref=<hostname>), null when
+     * docs.json turns attribution off. */
+    attributionHref?: string | null
 }) {
     const rawColumns = Array.isArray(props.links) ? props.links : []
     const columns = rawColumns.flatMap((rawColumn) => {
@@ -81,10 +84,31 @@ export function DocsFooter(props: {
             ))}
         </div>
     )
+    const attribution = props.attributionHref ? (
+        <p
+            className={
+                props.variant === "luma"
+                    ? "my-0 text-fd-muted-foreground text-xs"
+                    : "mt-8 mb-0 text-fd-muted-foreground text-xs"
+            }
+        >
+            <ChromeLink
+                href={props.attributionHref}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="transition-colors hover:text-fd-accent-foreground"
+            >
+                Built with Margin
+            </ChromeLink>
+        </p>
+    ) : null
     if (props.variant !== "luma") {
-        if (columns.length === 0) return null
+        if (columns.length === 0 && !attribution) return null
         return (
-            <footer className="mt-12 border-t pt-10 pb-4">{columnList}</footer>
+            <footer className="mt-12 border-t pt-10 pb-4">
+                {columns.length > 0 ? columnList : null}
+                {attribution}
+            </footer>
         )
     }
     return (
@@ -115,6 +139,7 @@ export function DocsFooter(props: {
                 <span className="inline-flex items-center opacity-60 [&_img]:h-4 [&_img]:w-auto">
                     {props.logo}
                 </span>
+                {attribution}
                 {props.themeSwitchEnabled ? (
                     <ThemeSwitch mode="light-dark-system" />
                 ) : null}

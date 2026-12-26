@@ -1,6 +1,8 @@
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router"
 import {
+    ATTRIBUTION_MARKDOWN_LINE,
     agentConfig,
+    attributionEnabled,
     isSurfaceEnabled,
     siteAgentSettings,
 } from "@/lib/agent.config"
@@ -177,7 +179,10 @@ export async function getDocsMarkdown(input: {
             (settings.indexPreamble
                 ? indexPreamble(ctx, siteUrl, page, slugs)
                 : "") +
-            (await getLLMText(ctx, page, undefined, siteUrl)),
+            (await getLLMText(ctx, page, undefined, siteUrl)) +
+            (attributionEnabled(ctx.config)
+                ? `\n\n${ATTRIBUTION_MARKDOWN_LINE}\n`
+                : ""),
         { headers },
     )
 }

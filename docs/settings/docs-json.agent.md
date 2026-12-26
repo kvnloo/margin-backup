@@ -136,6 +136,7 @@ For an existing file, edit only the intended fields and run the syntax check in 
 | `seo.publisher` | Legacy optional type Organization/Person, name/url/logoUrl/sameAs; public HTTP(S) URL restrictions; prefer seo.organization. |
 | `seo.provenance` | Required name 1–255 and public HTTP(S) baseUrl without query/fragment; optional license requires name 1–255 and public HTTP(S) url; no provenance by default. |
 | `agents` | Booleans contentSignals.search/aiInput/aiTrain default true; indexPreamble/assistantMarkdown default true; markdownFrontmatter default false; mcpInstructions string max 4000 appended to generated instructions, no authored instructions by default. Signals are preferences, not access controls. |
+| `attribution` | Boolean default true; renders a "Built with Margin" footer link and appends an attribution line to llms.txt, llms-full.txt, and generated Markdown pages; false removes it. |
 
 ## Not supported
 

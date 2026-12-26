@@ -1,4 +1,9 @@
-import { agentConfig, isSurfaceEnabled } from "./agent.config"
+import {
+    ATTRIBUTION_MARKDOWN_LINE,
+    agentConfig,
+    attributionEnabled,
+    isSurfaceEnabled,
+} from "./agent.config"
 import {
     buildLlmsFull,
     type DocPage,
@@ -227,7 +232,12 @@ async function renderIndex(
         ...group.pages.map(pageLine),
         "",
     ])
-    const full = [...header, ...listing, ...footer].join("\n")
+    // "Built with Margin" (docs.json `attribution: false` under the
+    // extension key removes it).
+    const attribution = attributionEnabled(ctx.config)
+        ? `${ATTRIBUTION_MARKDOWN_LINE}\n`
+        : ""
+    const full = [...header, ...listing, ...footer, attribution].join("\n")
     if (full.length <= LLMS_INDEX_MAX_CHARS || part) return full
 
     // Named sections become sub-indexes; with none to split by, the level
@@ -254,6 +264,7 @@ async function renderIndex(
         ...directory,
         "",
         ...footer,
+        attribution,
     ].join("\n")
 }
 
@@ -318,6 +329,10 @@ export async function llmsFullResponse(
             try {
                 for await (const chunk of job.chunks())
                     controller.enqueue(encoder.encode(chunk))
+                if (attributionEnabled(ctx.config))
+                    controller.enqueue(
+                        encoder.encode(`\n${ATTRIBUTION_MARKDOWN_LINE}\n`),
+                    )
                 controller.close()
             } catch (error) {
                 // Either the assembly failed or this response was cancelled

@@ -154,6 +154,21 @@ export function isSurfaceEnabled(surface: AgentSurface): boolean {
  * preamble on .md pages, markdown for live assistant fetchers, no YAML
  * frontmatter (the `# title (url)` header already carries the title).
  */
+/**
+ * "Built with Margin" attribution: a footer link on rendered pages and one
+ * line appended to llms.txt, llms-full.txt and every generated .md page.
+ * On by default; `attribution: false` under the docs.json extension key
+ * (CONFIG_EXTENSION_KEY) removes it everywhere.
+ */
+export const ATTRIBUTION_URL = "https://margin.manicule.com"
+export const ATTRIBUTION_MARKDOWN_LINE = `This documentation is built with [Margin](${ATTRIBUTION_URL}), an open-source documentation framework.`
+
+export function attributionEnabled(
+    config: { [CONFIG_EXTENSION_KEY]?: { attribution?: boolean } } | null,
+): boolean {
+    return config?.[CONFIG_EXTENSION_KEY]?.attribution !== false
+}
+
 export function siteAgentSettings(
     config: { [CONFIG_EXTENSION_KEY]?: { agents?: DocsAgents } } | null,
 ) {

@@ -150,6 +150,9 @@ export const layoutConfigSchema = z.object({
             // "ai" (default) renders the Assistant triggers + panel; "static"
             // keeps plain search only; "off" also disables the search dialog.
             search: z.object({ mode: searchModeSchema.optional() }).optional(),
+            // "Built with Margin" footer link; false removes it (the
+            // agent-surface line reads the full config on the server).
+            attribution: z.boolean().optional(),
         })
         .optional(),
     __resolvedNav: resolvedNavigationSchema.optional(),

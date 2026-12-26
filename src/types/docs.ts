@@ -1449,6 +1449,9 @@ export const configExtensionSchema = z
             .optional(),
         search: z.object({ mode: z.enum(SEARCH_MODES).optional() }).optional(),
         versions: z.object({ default: z.string().optional() }).optional(),
+        // "Built with Margin" attribution (footer link and the agent-surface
+        // line) is on by default; false removes it.
+        attribution: z.boolean().optional(),
         seo: docsSeoExtensionSchema.optional(),
         agents: docsAgentsSchema.optional(),
     })

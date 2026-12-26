@@ -97,7 +97,12 @@ import { VariationsProvider } from "@/components/view-group"
 import { PageActions } from "@/components/view-options"
 import { DocsWebmcpTools } from "@/components/webmcp-tools"
 import { env } from "@/env"
-import { agentConfig, isSurfaceEnabled } from "@/lib/agent.config"
+import {
+    ATTRIBUTION_URL,
+    agentConfig,
+    attributionEnabled,
+    isSurfaceEnabled,
+} from "@/lib/agent.config"
 import {
     htmlPageEtag,
     searchServerFor,
@@ -1628,6 +1633,8 @@ function DocContent(props: {
     socials: NonNullable<LayoutConfig["footer"]>["socials"]
     /** docs.json footer.links columns (multi-column page footer). */
     footerLinks?: unknown
+    /** "Built with Margin" link target; null when attribution is off. */
+    attributionHref?: string | null
     contextualOptions?: readonly unknown[]
     /** luma (contrast preset) chrome: the docked assistant bar at the foot
      * of the article column and the main-area footer with the logo column
@@ -2165,7 +2172,10 @@ function DocContent(props: {
                     <FooterSocials socials={props.socials} />
                     {/* Multi-column footer from docs.json footer.links —
                         official page ends, not sidebar menus. */}
-                    <DocsFooter links={props.footerLinks} />
+                    <DocsFooter
+                        links={props.footerLinks}
+                        attributionHref={props.attributionHref}
+                    />
                 </div>
             )}
             {props.luma?.assistant ? <AssistantDock /> : null}
@@ -2183,6 +2193,7 @@ function DocContent(props: {
                 logo={props.luma.logo}
                 logoHref={props.luma.logoHref}
                 themeSwitchEnabled={props.luma.themeSwitchEnabled}
+                attributionHref={props.attributionHref}
             />
         </>
     ) : (
@@ -2244,6 +2255,11 @@ function Page() {
     // only (real band sites pin nothing there) and the drawer carries
     // md:hidden copies, so the footer set is sidenav desktop-only.
     const footerLinks = navbarChromeLinks(data.layout.config)
+    // "Built with Margin" footer link, off with docs.json
+    // x-margin.attribution: false.
+    const attributionHref = attributionEnabled(data.layout.config)
+        ? `${ATTRIBUTION_URL}/?ref=${new URL(data.seo.siteUrl).hostname}`
+        : null
     // nav.title is always a plain node here (baseOptions never sets the
     // function form); the typeof check narrows without a cast.
     const navTitle = layoutOptions.nav?.title
@@ -2546,6 +2562,7 @@ function Page() {
                     socials={data.layout.config?.footer?.socials}
                     contextualOptions={data.contextual?.options}
                     footerLinks={data.layout.config?.footer?.links}
+                    attributionHref={attributionHref}
                     luma={
                         luma
                             ? {

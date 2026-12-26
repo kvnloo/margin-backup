@@ -65,7 +65,11 @@ const ALLOWED_DYNAMIC_REFERENCES = new Set<string>([
 // (`@maniculehq/margin`, `github.com/maniculehq/margin`,
 // `maniculehq/margin`), the maintainer's contact address, the README's
 // credit line, and the docs site under HOSTED_DOCS.
-const ALLOWED_COMPANY_MENTIONS = new Set<string>([])
+const ALLOWED_COMPANY_MENTIONS = new Set<string>([
+    // The "Built with Margin" attribution link and agent-surface line point
+    // at the hosted site (ATTRIBUTION_URL).
+    "src/lib/agent.config.ts",
+])
 
 // Inline SVG belongs in the generated icon map; these files still draw their
 // own. Shrinks as they move onto chrome icons.

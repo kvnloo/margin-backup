@@ -7,6 +7,10 @@ Semantic Versioning once a stable public API is published.
 
 ### Added
 
+- Pages render a "Built with Margin" footer link, and `llms.txt`,
+  `llms-full.txt` and every generated Markdown page end with an
+  attribution line. On by default; `x-margin.attribution: false` in
+  `docs.json` removes both. See the settings reference.
 - `SiteResolution.noindex` keeps a site out of search results while it
   serves readers as usual: every response the site serves, from any route,
   carries `X-Robots-Tag: noindex` and keeps its cache headers. It defaults
