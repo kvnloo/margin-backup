@@ -438,24 +438,118 @@ function resolvePointer(root: unknown, ref: string): unknown {
     return node
 }
 
+type RefScope = "object" | "object-map" | "schema" | "schema-map" | "opaque"
+
+const schemaMapKeys = new Set([
+    "properties",
+    "patternProperties",
+    "$defs",
+    "definitions",
+    "dependentSchemas",
+])
+const subschemaKeys = new Set([
+    "allOf",
+    "anyOf",
+    "oneOf",
+    "not",
+    "if",
+    "then",
+    "else",
+    "items",
+    "prefixItems",
+    "contains",
+    "additionalProperties",
+    "unevaluatedProperties",
+    "unevaluatedItems",
+    "propertyNames",
+    "contentSchema",
+])
+
+function childRefScope(scope: RefScope, key: string): RefScope {
+    if (scope === "schema-map") return "schema"
+    if (scope === "object-map") return "object"
+    if (scope === "schema") {
+        if (schemaMapKeys.has(key)) return "schema-map"
+        if (subschemaKeys.has(key)) return "schema"
+        return "opaque"
+    }
+    if (
+        scope === "opaque" ||
+        key === "example" ||
+        key === "examples" ||
+        key.startsWith("x-")
+    )
+        return "opaque"
+    // Map keys are user-authored names, not OpenAPI field names.
+    if (
+        key === "content" ||
+        key === "headers" ||
+        key === "responses" ||
+        key === "encoding"
+    )
+        return "object-map"
+    return key === "schema" ? "schema" : "object"
+}
+
 /**
  * Inline local $refs for the agent-markdown rendering (the served page
  * dereferences client-side on its own). Cycles stop at the re-entered ref —
  * the pointer string stays as the marker.
  */
-function inlineRefs(root: unknown, node: unknown, stack: Set<string>): unknown {
-    if (Array.isArray(node)) return node.map((n) => inlineRefs(root, n, stack))
+function inlineRefs(
+    root: OpenapiDocument,
+    node: unknown,
+    stack: Set<string>,
+    scope: RefScope = "object",
+): unknown {
+    if (Array.isArray(node))
+        return node.map((n) => inlineRefs(root, n, stack, scope))
     if (typeof node !== "object" || node === null) return node
     const entries = Object.entries(node)
     const ref = entries.find(([k, v]) => k === "$ref" && typeof v === "string")
-    if (ref && typeof ref[1] === "string" && ref[1].startsWith("#/")) {
-        if (stack.has(ref[1])) return { $ref: ref[1], circular: true }
+    if (
+        scope !== "schema-map" &&
+        scope !== "object-map" &&
+        ref &&
+        typeof ref[1] === "string" &&
+        ref[1].startsWith("#/")
+    ) {
         const target = resolvePointer(root, ref[1])
         if (target === undefined) return node
-        return inlineRefs(root, target, new Set([...stack, ref[1]]))
+        const resolved = stack.has(ref[1])
+            ? { $ref: ref[1], circular: true }
+            : inlineRefs(root, target, new Set([...stack, ref[1]]), scope)
+        // OpenAPI 3.1 Schema Objects use JSON Schema: siblings of $ref still
+        // apply. Keep the referenced and local constraints independent rather
+        // than flattening one over the other. Other Reference Objects retain
+        // their existing rendering, including OpenAPI 3.0 schema references.
+        if (
+            scope !== "schema" ||
+            !root.openapi?.startsWith("3.1.") ||
+            entries.length === 1
+        )
+            return resolved
+        const siblings = Object.fromEntries(
+            entries
+                .filter(([key]) => key !== "$ref")
+                .map(([key, value]) => [
+                    key,
+                    inlineRefs(root, value, stack, childRefScope(scope, key)),
+                ]),
+        )
+        return {
+            ...siblings,
+            allOf: [
+                resolved,
+                ...(Array.isArray(siblings.allOf) ? siblings.allOf : []),
+            ],
+        }
     }
     return Object.fromEntries(
-        entries.map(([k, v]) => [k, inlineRefs(root, v, stack)]),
+        entries.map(([k, v]) => [
+            k,
+            inlineRefs(root, v, stack, childRefScope(scope, k)),
+        ]),
     )
 }
 
@@ -624,9 +718,27 @@ export function operationMarkdownBody(
         Array.isArray(pathItem.parameters)
             ? inlineRefs(document, pathItem.parameters, new Set())
             : []
+    // OpenAPI identifies a parameter by its name and location. An operation
+    // replaces an inherited parameter with the same identity, but retains the
+    // other inherited parameters.
+    const parameterIdentity = (value: unknown): string | undefined => {
+        const parsed = z
+            .object({ name: z.string(), in: z.string() })
+            .safeParse(value)
+        return parsed.success
+            ? JSON.stringify([parsed.data.name, parsed.data.in])
+            : undefined
+    }
+    const operationParams = op.parameters ?? []
+    const overrides = new Set(operationParams.map(parameterIdentity))
     const parameters = [
-        ...(Array.isArray(inheritedParams) ? inheritedParams : []),
-        ...(op.parameters ?? []),
+        ...(Array.isArray(inheritedParams) ? inheritedParams : []).filter(
+            (param) => {
+                const identity = parameterIdentity(param)
+                return identity === undefined || !overrides.has(identity)
+            },
+        ),
+        ...operationParams,
     ]
     // Operations without their own security inherit the document default.
     const security =
@@ -687,7 +799,12 @@ export function operationMarkdownBody(
     if (servers) detail.servers = servers
     if (security) detail.security = security
     if (Object.keys(usedSchemes).length > 0)
-        detail.securitySchemes = inlineRefs(document, usedSchemes, new Set())
+        detail.securitySchemes = inlineRefs(
+            document,
+            usedSchemes,
+            new Set(),
+            "opaque",
+        )
     if (parameters.length) detail.parameters = parameters
     if (op.requestBody !== undefined) detail.requestBody = op.requestBody
     if (op.responses) detail.responses = op.responses
