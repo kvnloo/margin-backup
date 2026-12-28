@@ -4,6 +4,7 @@ import {
     Outlet,
     Scripts,
     useLocation,
+    useMatch,
     useRouter,
 } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
@@ -436,6 +437,15 @@ function SiteDocument({ data }: { data: RootLoaderData }) {
     // Location-derived (not data.language): the cached root loader data
     // survives client navigations across locales.
     const locale = useActiveLocale()
+    // The docs loader resolves actual translated counterparts (including
+    // product versions and missing-page fallbacks) for the desktop selector.
+    // The stock mobile selector must use those same destinations, rather
+    // than assume every locale is a URL prefix.
+    const pageLocales = useMatch({
+        from: "/$",
+        shouldThrow: false,
+        select: (match) => match.loaderData?.layout.locales,
+    })
     // Current docs path for the assistant's /api/chat requests (locale/
     // version context + the feedback page).
     const pathname = useLocation({ select: (location) => location.pathname })
@@ -631,6 +641,16 @@ function SiteDocument({ data }: { data: RootLoaderData }) {
             i18n={{
                 locale,
                 locales: data.locales,
+                onLocaleChange: (nextLocale) => {
+                    const href =
+                        pageLocales?.find(
+                            (entry) => entry.locale === nextLocale,
+                        )?.href ??
+                        data.locales.find(
+                            (entry) => entry.locale === nextLocale,
+                        )?.homeUrl
+                    if (href) window.location.assign(withBase(href))
+                },
                 translations:
                     FUMADOCS_TRANSLATIONS[resolveChromeLocale(locale)],
             }}

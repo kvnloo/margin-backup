@@ -89,37 +89,32 @@ export function localeCounterparts<
         activeLocale ? entry.locale === activeLocale : entry.default,
     )
     const activeVersions = active?.versionsManifest ?? []
-    const version = activeVersions.find(
+    const prefixedVersion = activeVersions.find(
         (entry) => entry.directory.length > 0 && entry.label === slugs[0],
     )
-    const rest = version ? slugs.slice(1) : slugs
+    const rest = prefixedVersion ? slugs.slice(1) : slugs
     // The unprefixed tree IS the default version only when that version
     // spans the locale root (directory ""); with a subdirectory default the
     // unprefixed pages are unversioned and stay unprefixed everywhere.
-    const activeDefault = activeVersions.find((entry) => entry.default)
-    const inDefaultVersion = version
-        ? version.default
-        : activeDefault !== undefined && activeDefault.directory.length === 0
+    const version =
+        prefixedVersion ??
+        activeVersions.find((entry) => entry.default && !entry.directory)
     return locales.map((entry) => {
-        const sameLabel =
-            version !== undefined &&
-            entry.versionsManifest.some(
-                (candidate) =>
-                    candidate.directory.length > 0 &&
-                    candidate.label === version.label,
-            )
+        const sameLabel = entry.versionsManifest.find(
+            (candidate) => candidate.label === version?.label,
+        )
         const targetDefault = entry.versionsManifest.find(
             (candidate) => candidate.default,
         )
-        const versionSlugs = sameLabel
-            ? [version.label]
-            : inDefaultVersion
-              ? targetDefault && targetDefault.directory.length > 0
-                  ? [targetDefault.label]
-                  : []
-              : version
-                ? [version.label]
+        const targetVersion =
+            sameLabel ?? (version?.default ? targetDefault : undefined)
+        const versionSlugs = targetVersion
+            ? targetVersion.directory
+                ? [targetVersion.label]
                 : []
+            : version && !version.default
+              ? [version.label]
+              : []
         return {
             entry,
             locale: entry.locale,
