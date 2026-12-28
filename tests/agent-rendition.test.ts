@@ -14,6 +14,7 @@ import { db, schema } from "@/db"
 import type { CompileDocsResult } from "@/ingest/compile"
 import { llmsFullResponse, llmsIndexResponse } from "@/lib/llms-index"
 import { buildMcpServer } from "@/lib/mcp-server"
+import { docsCodeExamplesSchema } from "@/types/docs"
 import { getDocsMarkdown } from "../src/routes/{$}[.]md"
 import { getAgentContext } from "../src/routes/api.agent.context.$"
 import { hasDocsDb, requestFor } from "./context"
@@ -27,6 +28,19 @@ const hostname = siteHost(slug)
 
 const RENDITION = "RENDITION_BODY_MARKER"
 const DERIVED = "DERIVED_BODY_MARKER"
+const AGENT_COMMAND = "orbit setup --mode agent"
+const HUMAN_COMMAND = "orbit setup --mode interactive"
+const AGENT_CONFIG = 'const label = "{{project}}"'
+const PLAIN_COMMAND = "orbit setup"
+const agentExamples = [
+    {
+        language: "bash",
+        code: AGENT_COMMAND,
+        title: "Setup",
+        meta: 'title="Setup"',
+    },
+    { language: "js", code: AGENT_CONFIG },
+]
 
 const files = [
     {
@@ -45,17 +59,27 @@ const files = [
     {
         path: "guide.mdx",
         kind: "text" as const,
-        content: `---\ntitle: Guide\ndescription: Set it up.\n---\n\n${DERIVED} for guide.\n`,
+        content: `---\ntitle: Guide\ndescription: Set it up.\n---\n\n${DERIVED} for guide.\n\n\`\`\`bash\n${HUMAN_COMMAND}\n\`\`\`\n`,
     },
     {
         path: "guide.agent.md",
         kind: "text" as const,
-        content: `# Set it up\n\n## Do this\n\n1. ${RENDITION} for guide.\n`,
+        content: `# Set it up\n\n## Do this\n\n1. ${RENDITION} for guide.\n\n\`\`\`bash title="Setup"\n${AGENT_COMMAND}\n\`\`\`\n\n\`\`\`js\n${AGENT_CONFIG}\n\`\`\`\n`,
     },
     {
         path: "plain.mdx",
         kind: "text" as const,
-        content: `---\ntitle: Plain\ndescription: A page with no rendition.\n---\n\n${DERIVED} for plain.\n`,
+        content: `---\ntitle: Plain\ndescription: A page with no rendition.\n---\n\n${DERIVED} for plain.\n\n\`\`\`bash\n${PLAIN_COMMAND}\n\`\`\`\n`,
+    },
+    {
+        path: "empty.mdx",
+        kind: "text" as const,
+        content: `# Empty rendition\n\n\`\`\`bash\n${HUMAN_COMMAND}\n\`\`\`\n`,
+    },
+    {
+        path: "empty.agent.md",
+        kind: "text" as const,
+        content: "",
     },
     {
         path: "orphan.agent.md",
@@ -147,6 +171,7 @@ describe.skipIf(!hasDocsDb)("agent renditions", () => {
 
     it("never serves a rendition as a page or lists it in the index", async () => {
         expect(compiled.pages.map((page) => page.path).sort()).toEqual([
+            "empty.mdx",
             "guide.mdx",
             "index.mdx",
             "plain.mdx",
@@ -164,6 +189,75 @@ describe.skipIf(!hasDocsDb)("agent renditions", () => {
                 (diagnostic) => diagnostic.code === "agent_rendition_orphaned",
             ),
         ).toEqual([expect.objectContaining({ path: "orphan.agent.md" })])
+    })
+
+    it("extracts examples from the agent rendition without rewriting either body", () => {
+        const page = compiled.pages.find((entry) => entry.path === "guide.mdx")
+        expect(page?.codeExamples).toEqual(agentExamples)
+        expect(page?.agentMarkdown).toContain(AGENT_CONFIG)
+        expect(page?.processedMarkdown).toContain(HUMAN_COMMAND)
+        expect(page?.processedMarkdown).not.toContain(AGENT_COMMAND)
+    })
+
+    it.each([
+        ["guide", agentExamples],
+        ["plain", [{ language: "bash", code: PLAIN_COMMAND }]],
+        ["empty", []],
+    ] as const)(
+        "serves rendition-consistent code examples in the context bundle for %s",
+        async (slug, examples) => {
+            const response = await getAgentContext({
+                request: requestFor(hostname, `/api/agent/context/${slug}`),
+                params: { _splat: slug },
+            })
+            expect(response.status).toBe(200)
+            const bundle = z
+                .object({
+                    markdown: z.string(),
+                    codeExamples: docsCodeExamplesSchema,
+                })
+                .parse(await response.json())
+            expect(bundle.codeExamples).toEqual(examples)
+            for (const example of bundle.codeExamples)
+                expect(bundle.markdown).toContain(example.code)
+            if (slug !== "plain")
+                expect(bundle.markdown).not.toContain(HUMAN_COMMAND)
+        },
+    )
+
+    it("serves rendition-consistent MCP examples and language filters", async () => {
+        const client = new Client({ name: "rendition", version: "1" })
+        const server = await buildMcpServer(requestFor(hostname, "/api/mcp"))
+        const [clientTransport, serverTransport] =
+            InMemoryTransport.createLinkedPair()
+        await Promise.all([
+            server.connect(serverTransport),
+            client.connect(clientTransport),
+        ])
+        try {
+            const examplesFor = async (url: string, language?: string) => {
+                const result = await client.callTool({
+                    name: "get_code_examples",
+                    arguments: { url, ...(language ? { language } : {}) },
+                })
+                return z
+                    .object({ examples: docsCodeExamplesSchema })
+                    .parse(result.structuredContent).examples
+            }
+            expect(await examplesFor("/guide")).toEqual(agentExamples)
+            expect(await examplesFor("/guide", "js")).toEqual([
+                agentExamples[1],
+            ])
+            expect(await examplesFor("/guide", "bash")).toEqual([
+                agentExamples[0],
+            ])
+            expect(await examplesFor("/plain")).toEqual([
+                { language: "bash", code: PLAIN_COMMAND },
+            ])
+            expect(await examplesFor("/empty")).toEqual([])
+        } finally {
+            await client.close()
+        }
     })
 
     const toolText = z.object({
