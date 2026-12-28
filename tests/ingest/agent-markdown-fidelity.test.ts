@@ -143,6 +143,258 @@ describe("generated OpenAPI agent markdown", () => {
         return page
     }
 
+    function operationJson(markdown: string | null | undefined): unknown {
+        const json = markdown?.match(/```json\n([\s\S]*?)\n```/)?.[1]
+        if (!json) throw new Error("no OpenAPI JSON in agent markdown")
+        return JSON.parse(json)
+    }
+
+    it("keeps OpenAPI 3.1 schema reference siblings in request and response docs", async () => {
+        const page = await compileOpenapi(
+            JSON.stringify({
+                openapi: "3.1.0",
+                info: { title: "Orbit", version: "1.0.0" },
+                components: {
+                    schemas: {
+                        Currency: { type: "string", enum: ["USD", "EUR"] },
+                        Quantity: { type: "integer", minimum: 1 },
+                    },
+                },
+                paths: {
+                    "/quotes": {
+                        post: {
+                            operationId: "createQuote",
+                            requestBody: {
+                                content: {
+                                    "application/json": {
+                                        schema: {
+                                            type: "object",
+                                            properties: {
+                                                currency: {
+                                                    $ref: "#/components/schemas/Currency",
+                                                    default: "USD",
+                                                    description:
+                                                        "Quote currency",
+                                                },
+                                                quantity: {
+                                                    $ref: "#/components/schemas/Quantity",
+                                                    maximum: 10,
+                                                },
+                                                plain: {
+                                                    $ref: "#/components/schemas/Quantity",
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                            responses: {
+                                "200": {
+                                    description: "Quantities",
+                                    headers: {
+                                        schema: {
+                                            schema: {
+                                                $ref: "#/components/schemas/Quantity",
+                                                maximum: 12,
+                                            },
+                                        },
+                                    },
+                                    content: {
+                                        "application/json": {
+                                            schema: {
+                                                type: "array",
+                                                items: {
+                                                    $ref: "#/components/schemas/Quantity",
+                                                    minimum: 2,
+                                                    allOf: [{ maximum: 10 }],
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            }),
+        )
+        expect(operationJson(page.processedMarkdown)).toMatchObject({
+            requestBody: {
+                content: {
+                    "application/json": {
+                        schema: {
+                            properties: {
+                                currency: {
+                                    allOf: [
+                                        {
+                                            type: "string",
+                                            enum: ["USD", "EUR"],
+                                        },
+                                    ],
+                                    default: "USD",
+                                    description: "Quote currency",
+                                },
+                                quantity: {
+                                    allOf: [{ type: "integer", minimum: 1 }],
+                                    maximum: 10,
+                                },
+                                plain: { type: "integer", minimum: 1 },
+                            },
+                        },
+                    },
+                },
+            },
+            responses: {
+                "200": {
+                    headers: {
+                        schema: {
+                            schema: {
+                                allOf: [{ type: "integer", minimum: 1 }],
+                                maximum: 12,
+                            },
+                        },
+                    },
+                    content: {
+                        "application/json": {
+                            schema: {
+                                items: {
+                                    minimum: 2,
+                                    allOf: [
+                                        { type: "integer", minimum: 1 },
+                                        { maximum: 10 },
+                                    ],
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        })
+    })
+
+    it("keeps OpenAPI 3.0 reference siblings ignored and plain refs inlined", async () => {
+        const page = await compileOpenapi(
+            JSON.stringify({
+                openapi: "3.0.3",
+                info: { title: "Orbit", version: "1.0.0" },
+                components: {
+                    schemas: { Quantity: { type: "integer", minimum: 1 } },
+                },
+                paths: {
+                    "/quotes": {
+                        get: {
+                            operationId: "listQuotes",
+                            responses: {
+                                "200": {
+                                    description: "ok",
+                                    content: {
+                                        "application/json": {
+                                            schema: {
+                                                type: "object",
+                                                properties: {
+                                                    plain: {
+                                                        $ref: "#/components/schemas/Quantity",
+                                                    },
+                                                    withSibling: {
+                                                        $ref: "#/components/schemas/Quantity",
+                                                        maximum: 10,
+                                                    },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            }),
+        )
+        const expected = { type: "integer", minimum: 1 }
+        expect(operationJson(page.processedMarkdown)).toMatchObject({
+            responses: {
+                "200": {
+                    content: {
+                        "application/json": {
+                            schema: {
+                                properties: {
+                                    plain: expected,
+                                    withSibling: expected,
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        })
+        expect(page.processedMarkdown).not.toContain('"maximum"')
+        expect(page.processedMarkdown).not.toContain('"allOf"')
+    })
+
+    it("keeps inherited parameters unless the operation overrides the same name and location", async () => {
+        const page = await compileOpenapi(
+            JSON.stringify({
+                openapi: "3.1.0",
+                info: { title: "Orbit", version: "1.0.0" },
+                components: {
+                    parameters: {
+                        Limit: {
+                            name: "limit",
+                            in: "query",
+                            schema: { type: "integer", maximum: 100 },
+                        },
+                        SmallLimit: {
+                            name: "limit",
+                            in: "query",
+                            schema: { type: "integer", maximum: 10 },
+                        },
+                    },
+                },
+                paths: {
+                    "/quotes": {
+                        parameters: [
+                            { $ref: "#/components/parameters/Limit" },
+                            {
+                                name: "cursor",
+                                in: "query",
+                                schema: { type: "string" },
+                            },
+                            {
+                                name: "limit",
+                                in: "header",
+                                schema: { type: "string" },
+                            },
+                        ],
+                        get: {
+                            operationId: "listQuotes",
+                            parameters: [
+                                { $ref: "#/components/parameters/SmallLimit" },
+                                {
+                                    name: "sort",
+                                    in: "query",
+                                    schema: { type: "string" },
+                                },
+                            ],
+                            responses: { "200": { description: "ok" } },
+                        },
+                    },
+                },
+            }),
+        )
+        expect(operationJson(page.processedMarkdown)).toMatchObject({
+            parameters: [
+                { name: "cursor", in: "query", schema: { type: "string" } },
+                { name: "limit", in: "header", schema: { type: "string" } },
+                {
+                    name: "limit",
+                    in: "query",
+                    schema: { type: "integer", maximum: 10 },
+                },
+                { name: "sort", in: "query", schema: { type: "string" } },
+            ],
+        })
+    })
+
     const spec = JSON.stringify({
         openapi: "3.1.0",
         info: { title: "Orbit", version: "2.0.0" },
