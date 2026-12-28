@@ -23,6 +23,7 @@ import { type MdxJsxTextElement, mdxJsxToMarkdown } from "mdast-util-mdx-jsx"
 import { phrasing } from "mdast-util-phrasing"
 import { type Handle, toMarkdown } from "mdast-util-to-markdown"
 import rehypeKatex from "rehype-katex"
+import { remark } from "remark"
 import remarkMath from "remark-math"
 import remarkSmartypants from "remark-smartypants"
 // Type-only: loads the unified `Data.toMarkdownExtensions` declaration.
@@ -290,7 +291,7 @@ export interface CompiledDocsPage {
      * NOT persisted; null for kind="openapi".
      */
     mdast: Root | null
-    /** Precomputed at ingest from the mdast; served verbatim by MCP/agents. */
+    /** Precomputed from the agent rendition (or the mdast); served by MCP/agents. */
     codeExamples: DocsCodeExample[]
     /** Authored <Update> entries from the mdast; null when none are authored. */
     updates: DocsPageUpdates | null
@@ -3217,6 +3218,7 @@ export async function compileDocs(
             const id = node.data?.hProperties?.id
             if (typeof id === "string") viewHeadingIds.add(id)
         })
+        const agentMarkdown = agentRenditionByStem.get(pageStem) ?? null
         pages.push({
             kind: "mdx",
             path: file.path,
@@ -3239,9 +3241,16 @@ export async function compileDocs(
             hast: preparedHast.ok ? preparedHast.hast : null,
             railHast: preparedHast.ok ? splitPageRail(preparedHast.hast) : null,
             processedMarkdown,
-            agentMarkdown: agentRenditionByStem.get(pageStem) ?? null,
+            agentMarkdown,
             mdast: capturedMdast,
-            codeExamples: extractCodeExamplesFromMdast(capturedMdast),
+            // The authored agent rendition is plain Markdown, served as
+            // written. Its examples must agree with what MCP read_page and
+            // the context bundle read, including an explicitly empty file.
+            codeExamples: extractCodeExamplesFromMdast(
+                agentMarkdown === null
+                    ? capturedMdast
+                    : remark().parse(agentMarkdown),
+            ),
             updates: extractUpdatesFromMdast(capturedMdast),
             structuredData,
             // DocsTitle already renders the page H1 — a depth-1 TOC entry

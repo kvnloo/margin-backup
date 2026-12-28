@@ -27,6 +27,7 @@ Use `/index.md` and `/index.pdf` for the root page instead of appending suffixes
 - Markdown contains the agent rendition, a title and page path, and agent signals such as estimated token count and update date.
 - A page's agent rendition is the Markdown derived from its MDX, unless a sibling file named `<page>.agent.md` exists beside `<page>.mdx` or `<page>.md`; then that file is the rendition.
 - A `.agent.md` rendition is returned by every agent read of the page: the `.md` URL, `Accept: text/markdown`, `?format=markdown`, `llms-full.txt`, the page menu's Copy page, and MCP `read_page`. The title line, agent signals, frontmatter, and index preamble still wrap it.
+- When a `.agent.md` file is present, MCP `get_code_examples` and the context bundle extract code examples from that file.
 - A `.agent.md` file is plain Markdown served as written. Snippets, `{{variables}}`, and components are not processed; links are not rewritten for versions or locales.
 - Links from a `.agent.md` file to other pages are root-relative paths with any version or locale prefix and without the site's base path, such as `/quickstart` or `/v2/quickstart`. Margin prefixes root-relative links with the base path when serving Markdown, so `/docs/quickstart` on a site under `/docs` is served as `/docs/docs/quickstart`.
 - A `.agent.md` file never becomes a page or a navigation entry.

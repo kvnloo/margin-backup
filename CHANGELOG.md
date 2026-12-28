@@ -109,6 +109,8 @@ Semantic Versioning once a stable public API is published.
 
 ### Fixed
 
+- MCP and the agent context bundle extract code examples from the authored
+  agent rendition when one is present.
 - The open assistant panel stays below the docs header and ends at the
   bottom of the window. It used to be a header's height too tall, which hid
   the question box until the page was scrolled, and it slid under the header
