@@ -28,6 +28,7 @@ describe.skipIf(!runnable)("docs chrome layout", () => {
             "gantt-tabs",
             "code-wrap",
             "luma",
+            "locale-releases",
         ]) {
             const probe = createServer()
             await new Promise<void>((resolve) =>
@@ -73,6 +74,122 @@ describe.skipIf(!runnable)("docs chrome layout", () => {
         await browser?.close()
         for (const { child } of servers.values()) child.kill("SIGTERM")
     })
+
+    it.each([
+        [
+            "desktop",
+            1440,
+            "/guides/setup",
+            "Español",
+            "/es/v2/guides/setup",
+            "Spanish v2 setup",
+        ],
+        [
+            "desktop",
+            1440,
+            "/es/v2/guides/setup",
+            "English",
+            "/guides/setup",
+            "English v2 setup",
+        ],
+        [
+            "mobile",
+            390,
+            "/guides/setup",
+            "Español",
+            "/es/v2/guides/setup",
+            "Spanish v2 setup",
+        ],
+        [
+            "mobile",
+            390,
+            "/es/v2/guides/setup",
+            "English",
+            "/guides/setup",
+            "English v2 setup",
+        ],
+        ["mobile", 390, "/untranslated", "Español", "/es", "Spanish home"],
+        [
+            "desktop",
+            1440,
+            "/es/v3/guides/setup",
+            "English",
+            "/guides/setup",
+            "English v2 setup",
+        ],
+        ["desktop", 1440, "/es/v2/solo", "English", "/", "English v2 home"],
+    ] as const)(
+        "switches language on %s (%s) from %s",
+        async (_layout, width, path, language, target, heading) => {
+            const context = await browser.newContext({
+                viewport: { width, height: 844 },
+            })
+            const page = await context.newPage()
+            try {
+                const baseUrl = servers.get("locale-releases")?.baseUrl
+                await page.goto(`${baseUrl}${path}`, {
+                    waitUntil: "networkidle",
+                })
+                const mobile = width < 1024
+                if (mobile) {
+                    await page
+                        .locator("button[aria-controls='nd-sidebar-mobile']")
+                        .first()
+                        .click()
+                }
+                const chrome = page.locator(
+                    mobile ? "#nd-sidebar-mobile" : "#docs-band",
+                )
+                await chrome
+                    .getByRole("button", {
+                        name: /language:|idioma:|choose a language|elige un idioma/i,
+                    })
+                    .click()
+                await page
+                    .getByRole("menuitem", { name: language, exact: true })
+                    .or(
+                        page.getByRole("button", {
+                            name: language,
+                            exact: true,
+                        }),
+                    )
+                    .click()
+                await expect
+                    .poll(() => new URL(page.url()).pathname)
+                    .toBe(target)
+                await page
+                    .getByRole("heading", { name: heading, exact: true })
+                    .waitFor()
+            } finally {
+                await context.close()
+            }
+        },
+        45_000,
+    )
+
+    it("publishes hreflang alternates for the matching release", async () => {
+        const baseUrl = servers.get("locale-releases")?.baseUrl
+        const context = await browser.newContext()
+        const page = await context.newPage()
+        try {
+            await page.goto(`${baseUrl}/guides/setup`, { waitUntil: "load" })
+            expect(
+                await page
+                    .locator('link[rel="alternate"][hreflang="es"]')
+                    .getAttribute("href"),
+            ).toBe(`${baseUrl}/es/v2/guides/setup`)
+            await page.goto(`${baseUrl}/es/v2/guides/setup`, {
+                waitUntil: "load",
+            })
+            expect(
+                await page
+                    .locator('link[rel="alternate"][hreflang="en"]')
+                    .getAttribute("href"),
+            ).toBe(`${baseUrl}/guides/setup`)
+        } finally {
+            await context.close()
+        }
+    }, 45_000)
 
     it("places the agent markdown directive early in the HTML", async () => {
         const html = await (

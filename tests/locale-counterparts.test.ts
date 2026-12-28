@@ -115,4 +115,34 @@ describe("localeCounterparts", () => {
             urlsByLocale(localeCounterparts("/pricing", null, sharedLabels)),
         ).toEqual({ en: "/pricing", de: "/de/pricing" })
     })
+
+    const mixedRoots = [
+        {
+            locale: "en",
+            default: true,
+            versionsManifest: versions([["v2", "", true]]),
+        },
+        {
+            locale: "es",
+            default: false,
+            versionsManifest: versions([
+                ["v3", "v3", true],
+                ["v2", "v2", false],
+            ]),
+        },
+    ]
+
+    it("preserves a shared release across root and directory layouts", () => {
+        expect(
+            urlsByLocale(localeCounterparts("/guides/setup", null, mixedRoots)),
+        ).toEqual({ en: "/guides/setup", es: "/es/v2/guides/setup" })
+    })
+
+    it("matches a directory-backed release back to the locale root", () => {
+        expect(
+            urlsByLocale(
+                localeCounterparts("/es/v2/guides/setup", "es", mixedRoots),
+            ),
+        ).toEqual({ en: "/guides/setup", es: "/es/v2/guides/setup" })
+    })
 })

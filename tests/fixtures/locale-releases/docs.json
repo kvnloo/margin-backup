@@ -1,0 +1,45 @@
+{
+    "name": "Locale releases",
+    "navigation": {
+        "languages": [
+            {
+                "language": "en",
+                "default": true,
+                "directory": "en",
+                "versions": [
+                    {
+                        "version": "v2",
+                        "default": true,
+                        "directory": "en",
+                        "pages": [
+                            "en/index",
+                            "en/guides/setup",
+                            "en/untranslated"
+                        ]
+                    }
+                ]
+            },
+            {
+                "language": "es",
+                "directory": "es",
+                "versions": [
+                    {
+                        "version": "v3",
+                        "default": true,
+                        "directory": "es/v3",
+                        "pages": ["es/v3/index", "es/v3/guides/setup"]
+                    },
+                    {
+                        "version": "v2",
+                        "directory": "es/v2",
+                        "pages": [
+                            "es/v2/index",
+                            "es/v2/guides/setup",
+                            "es/v2/solo"
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+}
